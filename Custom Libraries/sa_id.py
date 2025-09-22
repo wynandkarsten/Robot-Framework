@@ -3,9 +3,7 @@ import random
 import datetime
 
 def compute_luhn_check(payload12: str) -> str:
-    """Compute Luhn check digit for a 12-digit numeric string.
-    Returns single digit string (0-9).
-    """
+    """Compute Luhn check digit for a 12-digit numeric string."""
     if not payload12.isdigit() or len(payload12) != 12:
         raise ValueError("payload12 must be a 12-digit numeric string")
     digits = [int(d) for d in payload12]
@@ -38,30 +36,37 @@ def _random_dob(start_year=1900, end_year=None):
 def _random_dob_between(min_age: int, max_age: int) -> datetime.date:
     """Pick a random DOB for someone between min_age and max_age years old."""
     today = datetime.date.today()
-    # Calculate earliest (max_age) and latest (min_age) birthdays safely
+    # oldest = today - max_age
     start_year = today.year - max_age
     end_year = today.year - min_age
-    start_date = datetime.date(start_year, today.month, today.day)
-    end_date = datetime.date(end_year, today.month, today.day)
-    # Random number of days between start and end
-    days_range = (end_date - start_date).days
-    return start_date + datetime.timedelta(days=random.randint(0, days_range))
-
+    # Keep same month/day, adjust for Feb 29 safely
+    try:
+        start_date = datetime.date(start_year, today.month, today.day)
+    except ValueError:
+        start_date = datetime.date(start_year, 2, 28)
+    try:
+        end_date = datetime.date(end_year, today.month, today.day)
+    except ValueError:
+        end_date = datetime.date(end_year, 2, 28)
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+    delta_days = (end_date - start_date).days
+    return start_date + datetime.timedelta(days=random.randint(0, delta_days))
 
 def generate_sa_id(dob=None, gender=None, seq=None, citizen=0, a_digit=None, age_range=None):
     """
     Generate a valid 13-digit South African ID.
     - dob: None or datetime.date or 'YYYY-MM-DD' or 'YYYYMMDD' or 'YYMMDD'
-    - gender: None, 'M' or 'F' (or True/False). If None, chosen randomly.
+    - gender: None, 'M' or 'F'
     - seq: optional 4-digit string or int to force SSSS (0-9999)
     - citizen: 0 or 1 or 2 (default 0)
-    - a_digit: optional single digit (commonly 8 or 9); default random 8 or 9
+    - a_digit: optional single digit (commonly 8 or 9)
     - age_range: tuple(min_age, max_age), e.g. (18, 65). Overrides random dob.
     """
-    # Determine date of birth
+    # Determine DOB
     if dob is None:
         if age_range:
-            min_age, max_age = map(int, age_range)  # ensure ints
+            min_age, max_age = map(int, age_range)
             d = _random_dob_between(min_age, max_age)
         else:
             d = _random_dob(1900)
@@ -72,15 +77,15 @@ def generate_sa_id(dob=None, gender=None, seq=None, citizen=0, a_digit=None, age
         if len(ds) == 8 and ds.isdigit():  # YYYYMMDD
             d = datetime.date(int(ds[:4]), int(ds[4:6]), int(ds[6:8]))
         elif len(ds) == 6 and ds.isdigit():  # YYMMDD
-            yy = int(ds[:2])
+            yy = int(ds[:2])  # convert string safely
             year = 1900 + yy if yy >= 50 else 2000 + yy
             d = datetime.date(year, int(ds[2:4]), int(ds[4:6]))
-        else:  # try ISO YYYY-MM-DD
+        else:  # ISO YYYY-MM-DD
             d = datetime.date.fromisoformat(ds)
 
     yy = d.strftime("%y")
     mmdd = d.strftime("%m%d")
-    yymmdd = yy + mmdd  # 6 chars
+    yymmdd = yy + mmdd  # first 6 digits
 
     # sequence SSSS (4 digits)
     if seq is None:
@@ -97,13 +102,13 @@ def generate_sa_id(dob=None, gender=None, seq=None, citizen=0, a_digit=None, age
     # citizen digit
     c = int(citizen) if str(citizen).isdigit() else 0
 
-    # A digit (commonly 8 or 9 now)
+    # A digit (commonly 8 or 9)
     if a_digit is None:
         a = random.choice([8, 9])
     else:
         a = int(str(a_digit)[0])
 
-    payload12 = yymmdd + ssss + str(c) + str(a)  # 12 chars
+    payload12 = yymmdd + ssss + str(c) + str(a)
     check = compute_luhn_check(payload12)
     return payload12 + check
 
@@ -116,4 +121,11 @@ class SAIDLibrary:
         return validate_sa_id(sa_id)
 
     def generate_sa_id(self, dob=None, gender=None, seq=None, citizen=0, a_digit=None, age_range=None) -> str:
-        return generate_sa_id(dob=dob, gender=gender, seq=seq, citizen=citizen, a_digit=a_digit, age_range=age_range)
+        return generate_sa_id(
+            dob=dob,
+            gender=gender,
+            seq=seq,
+            citizen=citizen,
+            a_digit=a_digit,
+            age_range=age_range,
+        )
